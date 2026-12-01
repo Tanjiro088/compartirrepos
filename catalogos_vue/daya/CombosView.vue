@@ -22,17 +22,15 @@ const comboProductos = ref([]);
 
 const headers = ['Nombre', 'Precio normal', 'Precio combo', 'Ahorro', 'Estado', ''];
 
-// El precio normal se calcula buscando la presentación que corresponde al id_producto seleccionado y multiplicando por precio_venta y cantidad.
 // El precio normal se calcula sumando precio_venta × cantidad de cada producto seleccionado en el combo.
 const comboNormal = computed(() => {
   return comboProductos.value.reduce((s, it) => {
     if (!it.id_producto) return s;
-    
-    // Buscamos el producto directamente en el catálogo general cat.productos
+
     const prod = cat.productos.find((x) => x.id_producto == it.id_producto);
     const precioVenta = Number(prod?.precio_venta || 0);
     const cantidad = Number(it.cantidad || 0);
-    
+
     return s + (precioVenta * cantidad);
   }, 0);
 });
@@ -117,10 +115,10 @@ onMounted(() => {
           <strong class="d-block">{{ c.nombre }}</strong>
           <small class="text-muted">{{ c.descripcion }}</small>
         </td>
-        <td class="align-middle text-end">{{ money(c.precio_normal) }}</td>
-        <td class="align-middle text-end">{{ money(c.precio_combo) }}</td>
-        <td class="align-middle text-end fw-semibold text-success">{{ money(c.ahorro) }}</td>
-        <td class="align-middle">
+        <td class="align-middle text-center">{{ money(c.precio_normal) }}</td>
+        <td class="align-middle text-center">{{ money(c.precio_combo) }}</td>
+        <td class="align-middle text-center fw-semibold text-success">{{ money(c.ahorro) }}</td>
+        <td class="align-middle text-center">
           <StatusBadge :variant="c.activo ? 'b-green' : 'b-gray'">{{ c.activo ? 'Activo' : 'Inactivo' }}</StatusBadge>
         </td>
         <td class="align-middle text-end">
@@ -187,3 +185,12 @@ onMounted(() => {
     <ToastNotification ref="toast" />
   </section>
 </template>
+
+<style scoped>
+:deep(table thead th:nth-child(2)),
+:deep(table thead th:nth-child(3)),
+:deep(table thead th:nth-child(4)),
+:deep(table thead th:nth-child(5)) {
+  text-align: center;
+}
+</style>

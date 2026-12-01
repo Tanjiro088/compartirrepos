@@ -125,7 +125,7 @@ onMounted(() => {
           <select class="form-select" v-model="form.id_empleado" data-testid="prestamo-empleado">
             <option value="">—</option>
             <option v-for="e in empleadosActivos" :key="e.id_empleado" :value="e.id_empleado">
-              {{ e.persona.nombre }} {{ e.persona.apellido_paterno }} {{ e.persona.apellido_materno }}
+              {{ [e.persona?.nombre, e.persona?.apellido_paterno, e.persona?.apellido_materno].filter(Boolean).join(' ') }}
             </option>
           </select>
         </div>

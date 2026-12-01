@@ -36,6 +36,7 @@ const estadosNomina = [
   { value: 'pagada', label: 'Pagada' },
   { value: 'anulada', label: 'Anulada' },
 ];
+
 const nominasFiltradas = computed(() => {
   const term = q.value.trim().toLowerCase();
   return nominas.value.filter((n) => {
@@ -45,6 +46,27 @@ const nominasFiltradas = computed(() => {
     return coincide && estadoOk;
   });
 });
+
+// Limpia el cero inicial al enfocar o al empezar a teclear un dígito/punto
+const limpiarCero = (campo) => {
+  const val = form[campo];
+  if (val === 0 || val === '0' || val === '0.00' || Number(val) === 0) {
+    form[campo] = '';
+  }
+};
+
+const manejarKeydownNumero = (campo, event) => {
+  if (/^[0-9.]$/.test(event.key)) {
+    limpiarCero(campo);
+  }
+};
+
+// Restaura a 0 si el campo queda vacío al perder el foco
+const normalizarCero = (campo) => {
+  if (form[campo] === '' || form[campo] === null || form[campo] === undefined || Number.isNaN(Number(form[campo]))) {
+    form[campo] = 0;
+  }
+};
 
 const loadCat = async () => {
   try {
@@ -70,7 +92,15 @@ const verNomina = async (n) => {
   try {
     const { data: d } = await axios.get(`${API_URL}/${n.id_nomina}`);
     Object.keys(form).forEach((k) => delete form[k]);
-    Object.assign(form, d);
+    Object.assign(form, {
+      ...d,
+      bonificaciones: Number(d.bonificaciones || 0),
+      comisiones: Number(d.comisiones || 0),
+      horas_extras: Number(d.horas_extras || 0),
+      otros_ingresos: Number(d.otros_ingresos || 0),
+      descuentos_legales: Number(d.descuentos_legales || 0),
+      otros_descuentos: Number(d.otros_descuentos || 0),
+    });
     modalTitle.value = 'Nómina · ' + (n.empleado || '');
     modal.value = true;
   } catch (e) {
@@ -80,7 +110,17 @@ const verNomina = async (n) => {
 
 const guardar = async () => {
   try {
-    await axios.put(`${API_URL}/${form.id_nomina}`, form);
+    const payload = {
+      ...form,
+      dias_laborados: form.dias_laborados === '' ? 0 : Number(form.dias_laborados ?? 0),
+      bonificaciones: form.bonificaciones === '' ? 0 : Number(form.bonificaciones ?? 0),
+      comisiones: form.comisiones === '' ? 0 : Number(form.comisiones ?? 0),
+      horas_extras: form.horas_extras === '' ? 0 : Number(form.horas_extras ?? 0),
+      otros_ingresos: form.otros_ingresos === '' ? 0 : Number(form.otros_ingresos ?? 0),
+      descuentos_legales: form.descuentos_legales === '' ? 0 : Number(form.descuentos_legales ?? 0),
+      otros_descuentos: form.otros_descuentos === '' ? 0 : Number(form.otros_descuentos ?? 0),
+    };
+    await axios.put(`${API_URL}/${form.id_nomina}`, payload);
     toast.value.notify('Nómina actualizada');
     modal.value = false;
     load();
@@ -89,7 +129,6 @@ const guardar = async () => {
   }
 };
 
-// Abre el modal para capturar los datos de pago
 const abrirModalPago = (n) => {
   pagoForm.id_nomina = n.id_nomina;
   pagoForm.id_forma_pago = cat.formas_pago[0]?.id_forma_pago || '';
@@ -98,26 +137,24 @@ const abrirModalPago = (n) => {
   pagoModal.value = true;
 };
 
-// Ejecuta el pago enviando los datos del modal
 const confirmarPago = async () => {
   try {
     await axios.post(`${API_URL}/${pagoForm.id_nomina}/pagar`, {
       id_forma_pago: pagoForm.id_forma_pago,
       id_usuario: cat.usuarios[0]?.id_usuario || null,
       referencia: pagoForm.referencia,
-      observaciones: pagoForm.observaciones
+      observaciones: pagoForm.observaciones,
     });
     toast.value.notify('Nómina pagada y registrada en el historial');
     pagoModal.value = false;
     load();
   } catch (e) {
-    console.error("Detalle del error del servidor:", e.response?.data || e.message);
+    console.error('Detalle del error del servidor:', e.response?.data || e.message);
     toast.value.apiErr(e);
   }
 };
 
 const reciboNomina = async (n) => {
-  // Lógica de recibo PDF existente...
   try {
     const { data: d } = await axios.get(`${API_URL}/${n.id_nomina}`);
     const doc = new jsPDF();
@@ -220,7 +257,7 @@ onMounted(() => {
       <TableToolbar
         v-model:search="q"
         v-model:estado="estadoFilter"
-        placeholder="Buscar por empleado, N° or periodo…"
+        placeholder="Buscar por empleado, N° o periodo…"
         :estados="estadosNomina"
         id-prefix="nominas"
       />
@@ -231,19 +268,31 @@ onMounted(() => {
             <div class="text-muted small">{{ n.numero_empleado }}</div>
           </td>
           <td class="align-middle">{{ n.periodo }}</td>
-          <td class="align-middle fw-semibold">{{ money(n.total_ingresos) }}</td>
-          <td class="align-middle text-danger fw-semibold">{{ money(n.total_descuentos) }}</td>
-          <td class="align-middle fw-bold">{{ money(n.total_neto) }}</td>
-          <td class="align-middle"><StatusBadge :estado="n.estado" /></td>
+          <td class="align-middle text-center fw-semibold">{{ money(n.total_ingresos) }}</td>
+          <td class="align-middle text-center text-danger fw-semibold">{{ money(n.total_descuentos) }}</td>
+          <td class="align-middle text-center fw-bold">{{ money(n.total_neto) }}</td>
+          <td class="align-middle text-center"><StatusBadge :estado="n.estado" /></td>
           <td class="align-middle text-end">
-            <button class="btn btn-outline-secondary btn-sm me-1 d-inline-flex align-items-center gap-1" @click="verNomina(n)">
+            <button
+              class="btn btn-outline-secondary btn-sm me-1 d-inline-flex align-items-center gap-1"
+              :disabled="n.estado === 'pagada' || n.estado === 'anulada'"
+              @click="verNomina(n)"
+            >
               <i class="bi bi-pencil-square"></i> Ajustar
             </button>
-            <button v-if="n.estado === 'pagada'" class="btn btn-outline-secondary btn-sm me-1 d-inline-flex align-items-center gap-1" @click="reciboNomina(n)" data-testid="recibo-btn">
+            <button
+              v-if="n.estado === 'pagada'"
+              class="btn btn-outline-secondary btn-sm me-1 d-inline-flex align-items-center gap-1"
+              @click="reciboNomina(n)"
+              data-testid="recibo-btn"
+            >
               <i class="bi bi-file-earmark-pdf"></i> Recibo
             </button>
-            <!-- Llama al modal de pago en lugar de pagar directamente -->
-            <button class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1" :disabled="n.estado === 'pagada'" @click="abrirModalPago(n)">
+            <button
+              class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+              :disabled="n.estado === 'pagada' || n.estado === 'anulada'"
+              @click="abrirModalPago(n)"
+            >
               <i class="bi bi-check2"></i> Pagar
             </button>
           </td>
@@ -260,7 +309,14 @@ onMounted(() => {
         </div>
         <div class="col-md-6">
           <label class="form-label fw-semibold">Días laborados</label>
-          <input type="number" class="form-control" v-model="form.dias_laborados" />
+          <input
+            type="number"
+            class="form-control"
+            v-model="form.dias_laborados"
+            @focus="limpiarCero('dias_laborados')"
+            @keydown="manejarKeydownNumero('dias_laborados', $event)"
+            @blur="normalizarCero('dias_laborados')"
+          />
         </div>
         <div class="col-md-6">
           <label class="form-label fw-semibold">Salario base</label>
@@ -268,23 +324,63 @@ onMounted(() => {
         </div>
         <div class="col-md-6">
           <label class="form-label fw-semibold">Bonificaciones</label>
-          <input type="number" step="0.01" class="form-control" v-model="form.bonificaciones" />
+          <input
+            type="number"
+            step="0.01"
+            class="form-control"
+            v-model="form.bonificaciones"
+            @focus="limpiarCero('bonificaciones')"
+            @keydown="manejarKeydownNumero('bonificaciones', $event)"
+            @blur="normalizarCero('bonificaciones')"
+          />
         </div>
         <div class="col-md-6">
           <label class="form-label fw-semibold">Comisiones</label>
-          <input type="number" step="0.01" class="form-control" v-model="form.comisiones" />
+          <input
+            type="number"
+            step="0.01"
+            class="form-control"
+            v-model="form.comisiones"
+            @focus="limpiarCero('comisiones')"
+            @keydown="manejarKeydownNumero('comisiones', $event)"
+            @blur="normalizarCero('comisiones')"
+          />
         </div>
         <div class="col-md-6">
           <label class="form-label fw-semibold">Horas extras</label>
-          <input type="number" step="0.01" class="form-control" v-model="form.horas_extras" />
+          <input
+            type="number"
+            step="0.01"
+            class="form-control"
+            v-model="form.horas_extras"
+            @focus="limpiarCero('horas_extras')"
+            @keydown="manejarKeydownNumero('horas_extras', $event)"
+            @blur="normalizarCero('horas_extras')"
+          />
         </div>
         <div class="col-md-6">
           <label class="form-label fw-semibold">Otros ingresos</label>
-          <input type="number" step="0.01" class="form-control" v-model="form.otros_ingresos" />
+          <input
+            type="number"
+            step="0.01"
+            class="form-control"
+            v-model="form.otros_ingresos"
+            @focus="limpiarCero('otros_ingresos')"
+            @keydown="manejarKeydownNumero('otros_ingresos', $event)"
+            @blur="normalizarCero('otros_ingresos')"
+          />
         </div>
         <div class="col-md-6">
           <label class="form-label fw-semibold">Descuentos legales (ISR)</label>
-          <input type="number" step="0.01" class="form-control" v-model="form.descuentos_legales" />
+          <input
+            type="number"
+            step="0.01"
+            class="form-control"
+            v-model="form.descuentos_legales"
+            @focus="limpiarCero('descuentos_legales')"
+            @keydown="manejarKeydownNumero('descuentos_legales', $event)"
+            @blur="normalizarCero('descuentos_legales')"
+          />
         </div>
         <div class="col-md-6">
           <label class="form-label fw-semibold">Desc. préstamos (auto)</label>
@@ -301,7 +397,7 @@ onMounted(() => {
       </div>
     </ModalBase>
 
-    <!-- Nuevo Modal para Registrar Pago de Nómina con Método y Referencia -->
+    <!-- Modal para Registrar Pago de Nómina -->
     <ModalBase v-if="pagoModal" title="Registrar pago de nómina" @close="pagoModal = false" @save="confirmarPago">
       <div class="row g-3">
         <div class="col-12">
@@ -326,3 +422,12 @@ onMounted(() => {
     <ToastNotification ref="toast" />
   </section>
 </template>
+
+<style scoped>
+:deep(table thead th:nth-child(3)),
+:deep(table thead th:nth-child(4)),
+:deep(table thead th:nth-child(5)),
+:deep(table thead th:nth-child(6)) {
+  text-align: center;
+}
+</style>

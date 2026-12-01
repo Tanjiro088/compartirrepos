@@ -110,11 +110,11 @@ onMounted(() => {
       <tr v-for="a in anticipos" :key="a.id_anticipo">
         <td class="align-middle">{{ a.folio }}</td>
         <td class="align-middle">{{ a.empleado }}</td>
-        <td class="align-middle text-end fw-semibold">{{ money(a.monto) }}</td>
-        <td class="align-middle">{{ a.numero_pagos }}</td>
-        <td class="align-middle text-end fw-semibold">{{ money(a.monto_por_pago) }}</td>
-        <td class="align-middle text-end fw-semibold text-danger">{{ money(a.saldo_pendiente) }}</td>
-        <td class="align-middle"><StatusBadge :estado="a.estado" /></td>
+        <td class="align-middle text-center fw-semibold">{{ money(a.monto) }}</td>
+        <td class="align-middle text-center">{{ a.numero_pagos }}</td>
+        <td class="align-middle text-center fw-semibold">{{ money(a.monto_por_pago) }}</td>
+        <td class="align-middle text-center fw-semibold text-danger">{{ money(a.saldo_pendiente) }}</td>
+        <td class="align-middle text-center"><StatusBadge :estado="a.estado" /></td>
       </tr>
     </DataTable>
 
@@ -125,7 +125,6 @@ onMounted(() => {
           <label class="form-label fw-semibold">Empleado *</label>
           <select class="form-select" v-model="form.id_empleado" data-testid="anticipo-empleado">
             <option value="">—</option>
-            <!-- Usamos la lista filtrada de empleados activos -->
             <option v-for="e in empleadosActivos" :key="e.id_empleado" :value="e.id_empleado">
               {{ e.persona.nombre }} {{ e.persona.apellido_paterno }} {{ e.persona.apellido_materno }}
             </option>
@@ -162,3 +161,13 @@ onMounted(() => {
     <ToastNotification ref="toast" />
   </section>
 </template>
+
+<style scoped>
+:deep(table thead th:nth-child(3)),
+:deep(table thead th:nth-child(4)),
+:deep(table thead th:nth-child(5)),
+:deep(table thead th:nth-child(6)),
+:deep(table thead th:nth-child(7)) {
+  text-align: center;
+}
+</style>

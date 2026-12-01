@@ -48,9 +48,27 @@ const salarioMensualCalculado = computed(() => {
 const empleadosFiltrados = computed(() => {
   const term = q.value.trim().toLowerCase();
   return empleados.value.filter((e) => {
-    const coincide = !term || [e.persona, e.numero_empleado, e.puesto, e.sucursal]
-      .some((v) => String(v || '').toLowerCase().includes(term));
-    const estadoOk = !estadoFilter.value || (estadoFilter.value === 'activo' ? !!e.activo : !e.activo);
+    const nombreCompleto = [
+      e.persona?.nombre,
+      e.persona?.apellido_paterno,
+      e.persona?.apellido_materno,
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const puestoNombre = e.puesto?.nombre || '';
+    const sucursalNombre = typeof e.sucursal === 'object' ? e.sucursal?.nombre : e.sucursal;
+
+    const coincide =
+      !term ||
+      [nombreCompleto, e.numero_empleado, puestoNombre, sucursalNombre].some((v) =>
+        String(v || '').toLowerCase().includes(term)
+      );
+
+    const estadoOk =
+      !estadoFilter.value ||
+      (estadoFilter.value === 'activo' ? !!e.activo : !e.activo);
+
     return coincide && estadoOk;
   });
 });
@@ -58,7 +76,6 @@ const empleadosFiltrados = computed(() => {
 const loadCat = async () => {
   try {
     const { data } = await axios.get(`${global.baseUrl}catalogos`);
-    console.log("Catálogos recibidos:", data);
 
     if (data) {
       cat.personas = data.personas || [];
@@ -66,7 +83,6 @@ const loadCat = async () => {
       cat.sucursales = data.sucursales || [];
     }
   } catch (e) {
-    console.error("Error al cargar catálogos:", e);
     toast.value?.apiErr(e);
   }
 };
@@ -110,7 +126,7 @@ const editar = async (e) => {
   modalTitle.value = 'Editar empleado';
   seed({ 
     ...e, 
-    salario_base: e.salario_mensual, // Al editar por defecto cargamos el monto total como base asumiendo quincenal
+    salario_base: e.salario_mensual,
     tipo_calculo_salario: 'quincenal'
   });
   modal.value = true;
@@ -118,7 +134,6 @@ const editar = async (e) => {
 
 const guardar = async () => {
   try {
-    // Inyectamos el valor calculado del salario mensual antes de enviarlo al backend
     form.salario = salarioMensualCalculado.value;
 
     if (form.id_empleado) await axios.put(`${API_URL}/${form.id_empleado}`, form);
@@ -173,8 +188,8 @@ onMounted(() => {
           <td class="align-middle">{{ e.persona.nombre }} {{ e.persona.apellido_paterno }} {{ e.persona.apellido_materno }}</td>
           <td class="align-middle">{{ e.puesto.nombre }}</td>
           <td class="align-middle text-muted">{{ e.sucursal || '—' }}</td>
-          <td class="align-middle text-end fw-semibold">{{ money(e.salario_mensual) }}</td>
-          <td class="align-middle">
+          <td class="align-middle text-center fw-semibold px-3">{{ money(e.salario_mensual) }}</td>
+          <td class="align-middle text-center">
             <StatusBadge :variant="e.activo ? 'b-green' : 'b-gray'">{{ e.activo ? 'Activo' : 'Inactivo' }}</StatusBadge>
           </td>
           <td class="align-middle text-end">
@@ -279,3 +294,11 @@ onMounted(() => {
     <ToastNotification ref="toast" />
   </section>
 </template>
+
+<style scoped>
+/* Centra los encabezados de Salario mensual (5ª col) y Estado (6ª col) para que coincidan con las celdas */
+:deep(table thead th:nth-child(5)),
+:deep(table thead th:nth-child(6)) {
+  text-align: center;
+}
+</style>

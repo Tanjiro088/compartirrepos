@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, onMounted } from 'vue';
+import { ref, reactive, computed, onMounted } from 'vue';
 import axios from 'axios';
 import { useGlobalStore } from '../stores/store.js';
 import PageHeader from '../components/PageHeader.vue';
@@ -13,24 +13,59 @@ const API_URL = `${global.baseUrl}promociones`;
 const toast = ref(null);
 
 const promociones = ref([]);
-// Se ajusta el catálogo para recibir los productos generales en lugar de presentaciones directas
 const cat = reactive({ tipos_promocion: [], productos: [], sucursales: [] });
 const loading = ref(false);
 const modal = ref(false);
 const modalTitle = ref('');
 const form = reactive({});
 
-// Selecciones múltiples de la promoción utilizando los identificadores de productos
+// Selecciones múltiples y textos de búsqueda
 const promoDias = ref([]);
 const promoProd = ref([]);
 const promoSuc = ref([]);
+const buscarProducto = ref('');
+const buscarSucursal = ref('');
 const diasSemana = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
 
 const headers = ['Nombre', 'Vigencia', 'Prioridad', 'Acumulable', 'Estado', ''];
 
-const toggleArr = (arr, val) => {
-  const i = arr.value.indexOf(val);
-  i >= 0 ? arr.value.splice(i, 1) : arr.value.push(val);
+const getProdId = (prod) => Number(prod?.id_producto ?? prod?.id);
+const getSucId = (suc) => Number(suc?.id_sucursal ?? suc?.id);
+
+const productosFiltrados = computed(() => {
+  const term = buscarProducto.value.trim().toLowerCase();
+  const lista = Array.isArray(cat.productos) ? cat.productos : [];
+  if (!term) return lista;
+  return lista.filter((prod) => String(prod.nombre || '').toLowerCase().includes(term));
+});
+
+const sucursalesFiltradas = computed(() => {
+  const term = buscarSucursal.value.trim().toLowerCase();
+  const lista = Array.isArray(cat.sucursales) ? cat.sucursales : [];
+  if (!term) return lista;
+  return lista.filter((s) => String(s.nombre || '').toLowerCase().includes(term));
+});
+
+const toggleDia = (dia) => {
+  const idx = promoDias.value.indexOf(dia);
+  if (idx >= 0) promoDias.value.splice(idx, 1);
+  else promoDias.value.push(dia);
+};
+
+const toggleProd = (id) => {
+  const numId = Number(id);
+  if (Number.isNaN(numId)) return;
+  const idx = promoProd.value.indexOf(numId);
+  if (idx >= 0) promoProd.value.splice(idx, 1);
+  else promoProd.value.push(numId);
+};
+
+const toggleSuc = (id) => {
+  const numId = Number(id);
+  if (Number.isNaN(numId)) return;
+  const idx = promoSuc.value.indexOf(numId);
+  if (idx >= 0) promoSuc.value.splice(idx, 1);
+  else promoSuc.value.push(numId);
 };
 
 const loadCat = async () => {
@@ -58,31 +93,64 @@ const seed = (obj = {}) => {
   Object.assign(form, obj);
 };
 
-const nueva = () => {
+const nueva = async () => {
+  if (!cat.productos?.length || !cat.sucursales?.length) {
+    await loadCat();
+  }
   promoDias.value = [];
   promoProd.value = [];
   promoSuc.value = [];
+  buscarProducto.value = '';
+  buscarSucursal.value = '';
   modalTitle.value = 'Nueva promoción';
-  seed({ nombre: '', descripcion: '', fecha_inicio: '', fecha_fin: '', prioridad: 1, acumulable: false, activa: true, id_tipo_promocion: '', porcentaje_descuento: 0, importe_descuento: 0, precio_especial: 0, cantidad_minima: 0, importe_minimo: 0 });
+  seed({
+    nombre: '',
+    descripcion: '',
+    fecha_inicio: '',
+    fecha_fin: '',
+    prioridad: 1,
+    acumulable: false,
+    activa: true,
+    id_tipo_promocion: '',
+    porcentaje_descuento: 0,
+    importe_descuento: 0,
+    precio_especial: 0,
+    cantidad_minima: 0,
+    importe_minimo: 0,
+  });
   modal.value = true;
 };
 
 const editar = async (p) => {
   try {
+    if (!cat.productos?.length || !cat.sucursales?.length) {
+      await loadCat();
+    }
     const { data: d } = await axios.get(`${API_URL}/${p.id_promocion}`);
     const regla = (d.reglas && d.reglas[0]) || {};
-    promoDias.value = d.dias ? Object.keys(d.dias).filter((k) => diasSemana.includes(k) && d.dias[k]) : [];
-    promoProd.value = (d.productos || []).map(Number);
-    promoSuc.value = (d.sucursales || []).map(Number);
+    promoDias.value = d.dias
+      ? Object.keys(d.dias).filter((k) => diasSemana.includes(k) && Boolean(d.dias[k]))
+      : [];
+    promoProd.value = (d.productos || []).map(Number).filter((n) => !Number.isNaN(n));
+    promoSuc.value = (d.sucursales || []).map(Number).filter((n) => !Number.isNaN(n));
+    buscarProducto.value = '';
+    buscarSucursal.value = '';
     modalTitle.value = 'Editar promoción';
     seed({
-      id_promocion: d.id_promocion, nombre: d.nombre, descripcion: d.descripcion,
+      id_promocion: d.id_promocion,
+      nombre: d.nombre,
+      descripcion: d.descripcion,
       fecha_inicio: (d.fecha_inicio || '').replace(' ', 'T').substring(0, 16),
       fecha_fin: (d.fecha_fin || '').replace(' ', 'T').substring(0, 16),
-      prioridad: d.prioridad, acumulable: !!d.acumulable, activa: !!d.activa,
-      id_tipo_promocion: regla.id_tipo_promocion || '', porcentaje_descuento: regla.porcentaje_descuento || 0,
-      importe_descuento: regla.importe_descuento || 0, precio_especial: regla.precio_especial || 0,
-      cantidad_minima: regla.cantidad_minima || 0, importe_minimo: regla.importe_minimo || 0,
+      prioridad: d.prioridad,
+      acumulable: Boolean(d.acumulable),
+      activa: Boolean(d.activa),
+      id_tipo_promocion: regla.id_tipo_promocion || '',
+      porcentaje_descuento: regla.porcentaje_descuento || 0,
+      importe_descuento: regla.importe_descuento || 0,
+      precio_especial: regla.precio_especial || 0,
+      cantidad_minima: regla.cantidad_minima || 0,
+      importe_minimo: regla.importe_minimo || 0,
     });
     modal.value = true;
   } catch (e) {
@@ -92,7 +160,12 @@ const editar = async (p) => {
 
 const guardar = async () => {
   try {
-    const payload = { ...form, dias: promoDias.value, productos: promoProd.value, sucursales: promoSuc.value };
+    const payload = {
+      ...form,
+      dias: [...promoDias.value],
+      productos: promoProd.value.map(Number),
+      sucursales: promoSuc.value.map(Number),
+    };
     if (form.id_promocion) await axios.put(`${API_URL}/${form.id_promocion}`, payload);
     else await axios.post(API_URL, payload);
     toast.value.notify('Promoción guardada');
@@ -135,7 +208,7 @@ onMounted(() => {
         <span class="visually-hidden">Cargando...</span>
       </div>
     </div>
-    
+
     <DataTable v-else :headers="headers" :empty="!promociones.length" empty-text="Sin promociones">
       <tr v-for="p in promociones" :key="p.id_promocion">
         <td class="align-middle">
@@ -220,28 +293,96 @@ onMounted(() => {
             <option :value="false">No</option>
           </select>
         </div>
+
+        <!-- Días de aplicación -->
         <div class="col-12">
           <label class="form-label fw-semibold d-block">Días de aplicación</label>
           <div class="d-flex flex-wrap gap-2">
-            <span v-for="d in diasSemana" :key="d" class="badge cursor-pointer px-3 py-2" :class="promoDias.includes(d) ? 'bg-primary' : 'bg-light text-dark border'" @click="toggleArr(promoDias, d)">
+            <button
+              v-for="d in diasSemana"
+              :key="d"
+              type="button"
+              class="btn btn-sm rounded-pill px-3 chip-opcion"
+              :class="{ activo: promoDias.includes(d) }"
+              @click="toggleDia(d)"
+            >
               {{ d }}
-            </span>
+            </button>
           </div>
         </div>
-        <!-- Renderizado de productos generales desde el catálogo -->
+
+        <!-- Productos incluidos con buscador -->
         <div class="col-12">
-          <label class="form-label fw-semibold d-block">Productos incluidos</label>
-          <div class="d-flex flex-wrap gap-2">
-            <span v-for="prod in cat.productos" :key="prod.id_producto" class="badge cursor-pointer px-3 py-2" :class="promoProd.includes(prod.id_producto) ? 'bg-primary' : 'bg-light text-dark border'" @click="toggleArr(promoProd, prod.id_producto)">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <label class="form-label fw-semibold mb-0">
+              Productos incluidos ({{ promoProd.length }} seleccionados)
+            </label>
+            <button
+              v-if="promoProd.length"
+              type="button"
+              class="btn btn-link btn-sm p-0 text-decoration-none"
+              @click="promoProd = []"
+            >
+              Limpiar selección
+            </button>
+          </div>
+          <input
+            type="text"
+            class="form-control form-control-sm mb-2"
+            v-model="buscarProducto"
+            placeholder="Buscar producto..."
+          />
+          <div class="d-flex flex-wrap gap-2 p-2 border rounded bg-light" style="max-height: 180px; overflow-y: auto;">
+            <button
+              v-for="prod in productosFiltrados"
+              :key="getProdId(prod)"
+              type="button"
+              class="btn btn-sm rounded-pill px-3 chip-opcion"
+              :class="{ activo: promoProd.includes(getProdId(prod)) }"
+              @click="toggleProd(getProdId(prod))"
+            >
               {{ prod.nombre }}
+            </button>
+            <span v-if="!productosFiltrados.length" class="text-muted small py-1">
+              No se encontraron productos.
             </span>
           </div>
         </div>
+
+        <!-- Sucursales con buscador -->
         <div class="col-12">
-          <label class="form-label fw-semibold d-block">Sucursales</label>
-          <div class="d-flex flex-wrap gap-2">
-            <span v-for="s in cat.sucursales" :key="s.id_sucursal" class="badge cursor-pointer px-3 py-2" :class="promoSuc.includes(s.id_sucursal) ? 'bg-primary' : 'bg-light text-dark border'" @click="toggleArr(promoSuc, s.id_sucursal)">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <label class="form-label fw-semibold mb-0">
+              Sucursales ({{ promoSuc.length }} seleccionadas)
+            </label>
+            <button
+              v-if="promoSuc.length"
+              type="button"
+              class="btn btn-link btn-sm p-0 text-decoration-none"
+              @click="promoSuc = []"
+            >
+              Limpiar selección
+            </button>
+          </div>
+          <input
+            type="text"
+            class="form-control form-control-sm mb-2"
+            v-model="buscarSucursal"
+            placeholder="Buscar sucursal..."
+          />
+          <div class="d-flex flex-wrap gap-2 p-2 border rounded bg-light" style="max-height: 150px; overflow-y: auto;">
+            <button
+              v-for="s in sucursalesFiltradas"
+              :key="getSucId(s)"
+              type="button"
+              class="btn btn-sm rounded-pill px-3 chip-opcion"
+              :class="{ activo: promoSuc.includes(getSucId(s)) }"
+              @click="toggleSuc(getSucId(s))"
+            >
               {{ s.nombre }}
+            </button>
+            <span v-if="!sucursalesFiltradas.length" class="text-muted small py-1">
+              No se encontraron sucursales.
             </span>
           </div>
         </div>
@@ -253,7 +394,29 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.cursor-pointer {
-  cursor: pointer;
+.chip-opcion {
+  background-color: #ffffff;
+  color: #212529;
+  border: 1px solid #ced4da;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.chip-opcion:hover {
+  background-color: #cfe2ff;
+  color: #052c65;
+  border-color: #9ec5fe;
+}
+
+.chip-opcion.activo {
+  background-color: #0d6efd;
+  color: #ffffff;
+  border-color: #0d6efd;
+  font-weight: 500;
+}
+
+.chip-opcion.activo:hover {
+  background-color: #0b5ed7;
+  color: #ffffff;
+  border-color: #0a58ca;
 }
 </style>

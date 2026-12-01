@@ -14,14 +14,13 @@ const API_URL = `${global.baseUrl}garantias`;
 const toast = ref(null);
 
 const garantias = ref([]);
-const cat = reactive({ ventas: [], clientes: [], usuarios: [], productos: [], almacenes: [] });
+const cat = reactive({ ventas: [], clientes: [], usuarios: [], productos: [], presentaciones: [], almacenes: [] });
 const loading = ref(false);
 const modal = ref(false);
 const form = reactive({});
 
 const headers = ['Folio', 'Cliente', 'Tipo', 'Vence', 'Estado', ''];
 
-// Búsqueda y filtro por estado.
 const q = ref('');
 const estadoFilter = ref('');
 const estadosGarantia = [
@@ -32,6 +31,7 @@ const estadosGarantia = [
   { value: 'vencida', label: 'Vencida' },
   { value: 'cancelada', label: 'Cancelada' },
 ];
+
 const garantiasFiltradas = computed(() => {
   const term = q.value.trim().toLowerCase();
   return garantias.value.filter((g) => {
@@ -64,19 +64,43 @@ const load = async () => {
 
 const nueva = () => {
   Object.keys(form).forEach((k) => delete form[k]);
-  Object.assign(form, { id_venta: '', id_cliente: '', id_usuario: cat.usuarios[0]?.id_usuario || '', folio: 'GAR-' + Date.now(), fecha_garantia: '', tipo_garantia: 'tienda', dias_garantia: 90, observaciones: '', d_producto: '', d_serie: '', d_diagnostico: '', d_solucion: '' });
+  const hoy = new Date().toISOString().split('T')[0];
+  Object.assign(form, {
+    id_venta: '',
+    id_cliente: '',
+    id_usuario: cat.usuarios[0]?.id_usuario || '',
+    folio: 'GAR-' + Date.now(),
+    fecha_garantia: hoy,
+    tipo_garantia: 'tienda',
+    dias_garantia: 90,
+    observaciones: '',
+    d_producto: '',
+    d_serie: '',
+    d_diagnostico: '',
+    d_solucion: '',
+  });
   modal.value = true;
 };
 
 const guardar = async () => {
-  const payload = { ...form, detalles: [{ id_producto: form.d_producto, id_serie: form.d_serie || null, diagnostico: form.d_diagnostico, solucion: form.d_solucion }] };
+  const payload = {
+    ...form,
+    detalles: [
+      {
+        id_producto: form.d_producto,
+        id_serie: form.d_serie || null,
+        diagnostico: form.d_diagnostico,
+        solucion: form.d_solucion,
+      },
+    ],
+  };
   try {
     await axios.post(API_URL, payload);
     toast.value.notify('Garantía registrada');
     modal.value = false;
     load();
   } catch (e) {
-    toast.value.apiErr(e);
+    toast.value?.apiErr(e);
   }
 };
 
@@ -87,15 +111,21 @@ const reposicion = async (g) => {
   }
   const ns = prompt('Nuevo número de serie para reposición');
   if (!ns) return;
-  const pres = cat.presentaciones[0]?.id_presentacion;
-  const alm = cat.almacenes[0]?.id_almacen;
-  const us = cat.usuarios[0]?.id_usuario;
+  const pres = cat.presentaciones?.[0]?.id_presentacion;
+  const alm = cat.almacenes?.[0]?.id_almacen;
+  const us = cat.usuarios?.[0]?.id_usuario;
   try {
-    await axios.post(`${API_URL}/${g.id_garantia}/reposicion`, { id_usuario: us, nuevo_serie: ns, id_presentacion: pres, id_almacen: alm, observaciones: 'Reposición desde UI' });
+    await axios.post(`${API_URL}/${g.id_garantia}/reposicion`, {
+      id_usuario: us,
+      nuevo_serie: ns,
+      id_presentacion: pres,
+      id_almacen: alm,
+      observaciones: 'Reposición desde UI',
+    });
     toast.value.notify('Reposición registrada');
     load();
   } catch (e) {
-    toast.value.apiErr(e);
+    toast.value?.apiErr(e);
   }
 };
 

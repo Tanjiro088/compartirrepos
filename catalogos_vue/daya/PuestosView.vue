@@ -47,7 +47,6 @@ const seed = (obj = {}) => {
 
 const nuevo = () => {
   modalTitle.value = 'Nuevo puesto';
-  // Por defecto se asigna activo en true para que al crearlo en la BD se guarde activo
   seed({ nombre: '', descripcion: '', nivel: 'Operativo', activo: true });
   modal.value = true;
 };
@@ -124,15 +123,17 @@ onMounted(load);
     
     <DataTable v-else :headers="headers" :empty="!puestos.length" empty-text="Sin puestos">
       <tr v-for="p in puestos" :key="p.id_puesto">
-        <td><strong>{{ p.nombre }}</strong></td>
-        <td><span class="badge bg-info text-dark">{{ p.nivel }}</span></td>
-        <td class="text-muted">{{ p.descripcion }}</td>
-        <td>
-          <span :class="['badge', p.activo ? 'bg-success' : 'bg-secondary']">
-            {{ p.activo ? 'Activo' : 'Inactivo' }}
-          </span>
+        <td class="align-middle"><strong>{{ p.nombre }}</strong></td>
+        <td class="align-middle">
+          <StatusBadge variant="b-blue">{{ p.nivel }}</StatusBadge>
         </td>
-        <td class="text-end">
+        <td class="align-middle text-muted">{{ p.descripcion }}</td>
+        <td class="align-middle">
+          <StatusBadge :variant="p.activo ? 'b-green' : 'b-gray'">
+            {{ p.activo ? 'Activo' : 'Inactivo' }}
+          </StatusBadge>
+        </td>
+        <td class="align-middle text-end">
           <button class="btn btn-outline-secondary btn-sm me-1" @click="editar(p)">
             <i class="bi bi-pencil"></i>
           </button>
